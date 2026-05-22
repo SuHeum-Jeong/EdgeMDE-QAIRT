@@ -21,7 +21,7 @@ This DLC is a DSP-compatible approximation of the original Depth Anything V2 mod
 - **Validated accelerator path:** QNN DSP v66
 - **Final backend library:** `libQnnDsp.so`
 - **Final DLC:** `depth_anything_v2_vits_518_dsp_gatherfix_quick_gelu_quantized_bias8.dlc`
-- **Final device output:** `data/outputs/device_dsp/depth_anything_v2_vits_quick_gelu_bias8/output_quick_gelu_bias8/Result_0/output.raw`
+- **Final device output:** `data/outputs/device_dsp/depth_anything_v2_vits_518_dsp_gatherfix_quick_gelu/output_518_dsp_gatherfix_quick_gelu/Result_0/output.raw`
 
 The final QuickGELU DSP output is visually close to the original CPU depth structure and numerically much better than the earlier ReLU and SiLU DSP-compatible trials.
 
@@ -243,7 +243,9 @@ Future performance work should focus on:
 
 ```bash
 PYTHONPATH=/workspace python3 /workspace/src/export_onnx.py \
-  --config /workspace/configs/depth_model_dsp_quick_gelu.yaml
+  --config /workspace/configs/depth_model_dsp_quick_gelu.yaml \
+  --res 518 \
+  --output-path /workspace/models/onnx/depth_anything_v2_vits_518_dsp_gatherfix_quick_gelu.onnx
 ```
 
 Expected output:
@@ -285,7 +287,7 @@ TARGET=/data/local/tmp/depth_anything_v2_vits_dsp
 adb push /workspace/models/dlc/depth_anything_v2_vits_518_dsp_gatherfix_quick_gelu_quantized_bias8.dlc $TARGET/
 
 adb shell "cd $TARGET && \
-  rm -rf output_quick_gelu_bias8 && mkdir -p output_quick_gelu_bias8 && \
+  rm -rf output_518_dsp_gatherfix_quick_gelu && mkdir -p output_518_dsp_gatherfix_quick_gelu && \
   export LD_LIBRARY_PATH=$TARGET && \
   export ADSP_LIBRARY_PATH='$TARGET/dsp;/vendor/dsp/cdsp;/vendor/lib/rfsa/adsp;/system/lib/rfsa/adsp;/dsp' && \
   ./qnn-net-run \
@@ -293,24 +295,24 @@ adb shell "cd $TARGET && \
     --model libQnnModelDlc.so \
     --dlc_path depth_anything_v2_vits_518_dsp_gatherfix_quick_gelu_quantized_bias8.dlc \
     --input_list input_list_target_dsp.txt \
-    --output_dir output_quick_gelu_bias8 \
+    --output_dir output_518_dsp_gatherfix_quick_gelu \
     --log_level verbose"
 ```
 
 ### 5. Pull Output
 
 ```bash
-mkdir -p /workspace/data/outputs/device_dsp/depth_anything_v2_vits_quick_gelu_bias8
+mkdir -p /workspace/data/outputs/device_dsp/depth_anything_v2_vits_518_dsp_gatherfix_quick_gelu
 
 adb pull \
-  /data/local/tmp/depth_anything_v2_vits_dsp/output_quick_gelu_bias8 \
-  /workspace/data/outputs/device_dsp/depth_anything_v2_vits_quick_gelu_bias8/
+  /data/local/tmp/depth_anything_v2_vits_dsp/output_518_dsp_gatherfix_quick_gelu \
+  /workspace/data/outputs/device_dsp/depth_anything_v2_vits_518_dsp_gatherfix_quick_gelu/
 ```
 
 The final raw tensor is saved as:
 
 ```text
-data/outputs/device_dsp/depth_anything_v2_vits_quick_gelu_bias8/output_quick_gelu_bias8/Result_0/output.raw
+data/outputs/device_dsp/depth_anything_v2_vits_518_dsp_gatherfix_quick_gelu/output_518_dsp_gatherfix_quick_gelu/Result_0/output.raw
 ```
 
 The output is dequantized float32 because `qnn-net-run` was executed without `--use_native_output_files`.

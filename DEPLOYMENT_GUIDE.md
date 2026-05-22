@@ -18,32 +18,29 @@ python3 src/prepare_input.py --res 252 --input data/raw/sample.jpg
 *   **결과:** `data/inputs_raw_fmt/depth_anything_v2_vits/` 폴더에 `.raw` 파일 및 `input_list_host.txt` 생성.
 
 ## 2. 모델 추출 (PyTorch to ONNX)
-설정 파일(`yaml`)에 명시된 해상도와 구조로 ONNX 모델을 추출합니다.
+QuickGELU 공통 설정 파일을 사용하고, 해상도와 ONNX 출력 경로는 명령어 인자로 지정해 ONNX 모델을 추출합니다.
 
-1.  `configs/depth_model_dsp_quick_gelu.yaml`에서 `shape`를 원하는 해상도로 수정 (예: `[1, 3, 252, 252]`).
-2.  아래 명령어 실행:
 ```bash
-python3 src/export_onnx.py --config configs/depth_model_dsp_quick_gelu.yaml
+python3 src/export_onnx.py \
+  --config configs/depth_model_dsp_quick_gelu.yaml \
+  --res 252 \
+  --output-path models/onnx/depth_anything_v2_vits_252_dsp_gatherfix_quick_gelu.onnx
 ```
 *   **주의:** 해상도는 반드시 **14의 배수**여야 합니다 (예: 252, 266, 280, 336, 392, 518).
 
 ## 3. DLC 변환 및 양자화 (ONNX to DLC)
 ONNX 모델을 QNN/SNPE에서 사용하는 DLC 형식으로 변환하고 DSP 실행을 위해 8-bit 양자화를 수행합니다.
 
-1.  `scripts/prepare_dsp_dlc.sh`를 열어 `INPUT_RES` 변수를 위에서 설정한 해상도와 동일하게 수정합니다.
-2.  스크립트 실행:
 ```bash
-./scripts/prepare_dsp_dlc.sh
+./scripts/prepare_dsp_dlc.sh --res 252 --variant dsp_gatherfix_quick_gelu
 ```
 *   이 과정에서 1단계에서 준비한 실제 이미지를 사용하여 가중치를 양자화(Calibration)합니다.
 
 ## 4. 디바이스 프로파일링 (DSP Execution)
 변환된 모델을 실제 안드로이드 기기의 DSP에서 실행하고 성능(Latency, IPS)을 측정합니다.
 
-1.  `scripts/run_dsp_profiling.sh`를 열어 `RES` 변수를 수정합니다.
-2.  스크립트 실행:
 ```bash
-./scripts/run_dsp_profiling.sh
+./scripts/run_dsp_profiling.sh --res 252 --variant dsp_gatherfix_quick_gelu
 ```
 *   **자동 분석:** 실행이 끝나면 터미널에 **Total Execute Time**, **IPS**, **MatMul_1 Average** 지표가 요약되어 출력됩니다.
 
@@ -51,8 +48,8 @@ ONNX 모델을 QNN/SNPE에서 사용하는 DLC 형식으로 변환하고 DSP 실
 DSP에서 추론된 바이너리 결과값(.raw)을 사람이 볼 수 있는 뎁스 맵 이미지로 변환합니다.
 
 ```bash
-# 해상도는 파일 크기를 보고 자동으로 판별됩니다.
-python3 src/visualize_output.py --raw [결과_파일_경로]/output.raw
+# 해상도를 명시하세요. 예: 252x252 출력 결과인 경우
+python3 src/visualize_output.py --raw [결과_파일_경로]/output.raw --res 252
 ```
 
 ---

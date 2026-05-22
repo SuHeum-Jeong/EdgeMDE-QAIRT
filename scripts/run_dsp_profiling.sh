@@ -6,29 +6,110 @@
 
 set -e
 
+usage() {
+    cat <<'EOF'
+Usage:
+  ./scripts/run_dsp_profiling.sh [options]
+
+Options:
+  -r, --res RES        Input resolution. Default: 70
+  -v, --variant NAME   Filename variant after resolution. Default: dsp_gatherfix_quick_gelu
+  --dlc PATH           Override quantized DLC path.
+  --input PATH         Alias for --input-raw.
+  --input-raw PATH     Override input raw path.
+  -h, --help           Show this help.
+
+Example:
+  ./scripts/run_dsp_profiling.sh --res 140 --variant dsp_gatherfix_quick_gelu
+  ./scripts/run_dsp_profiling.sh --res 196 \
+    --dlc models/dlc/depth_anything_v2_vits_196_dsp_gatherfix_quick_gelu_quantized_bias8.dlc \
+    --input data/inputs_raw_fmt/depth_anything_v2_vits/depth_test_196_196.raw
+EOF
+}
+
+RES="70"
+VARIANT="dsp_gatherfix_quick_gelu"
+INPUT_DLC=""
+INPUT_RAW=""
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        -r|--res)
+            RES="$2"
+            shift 2
+            ;;
+        -v|--variant)
+            VARIANT="$2"
+            shift 2
+            ;;
+        --dlc)
+            INPUT_DLC="$2"
+            shift 2
+            ;;
+        --input|--input-raw)
+            INPUT_RAW="$2"
+            shift 2
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "Unknown option: $1" >&2
+            usage >&2
+            exit 1
+            ;;
+    esac
+done
+
 # 1. Path Setup
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 QAIRT_ROOT="/workspace/qairt/2.44.0.260225"
 export PATH="$QAIRT_ROOT/bin/x86_64-linux-clang:$PATH"
 
+resolve_path() {
+    case "$1" in
+        /*) printf '%s\n' "$1" ;;
+        *) printf '%s/%s\n' "$ROOT_DIR" "$1" ;;
+    esac
+}
+
 # Device configuration
 export TARGET=/data/local/tmp/depth_anything_v2_vits_dsp
 
-# Model Configuration (Matching your 392_base experiment)
-RES="252"
-DLC_NAME="depth_anything_v2_vits_${RES}_base_quantized_bias8.dlc"
-LOCAL_DLC="${ROOT_DIR}/models/dlc/${DLC_NAME}"
-LOCAL_RAW="${ROOT_DIR}/data/inputs_raw_fmt/depth_anything_v2_vits/sample_1x3x${RES}x${RES}_float32.raw"
+# Model Configuration
+if [ -n "${INPUT_DLC}" ]; then
+    LOCAL_DLC="$(resolve_path "${INPUT_DLC}")"
+else
+    LOCAL_DLC="${ROOT_DIR}/models/dlc/depth_anything_v2_vits_${RES}_${VARIANT}_quantized_bias8.dlc"
+fi
+DLC_NAME="$(basename "${LOCAL_DLC}")"
+INPUT_DIR="${ROOT_DIR}/data/inputs_raw_fmt/depth_anything_v2_vits"
+if [ -n "${INPUT_RAW}" ]; then
+    LOCAL_RAW="$(resolve_path "${INPUT_RAW}")"
+else
+    LOCAL_RAW="$(find "${INPUT_DIR}" -maxdepth 1 -type f -name "*_${RES}_${RES}.raw" | sort | head -n 1)"
+fi
 
 # Output configuration
-OUTPUT_DIR_NAME="output_${RES}_base"
-HOST_OUTPUT_BASE="${ROOT_DIR}/data/outputs/device_dsp/depth_anything_v2_vits_${RES}_base"
+OUTPUT_DIR_NAME="output_${RES}_${VARIANT}"
+HOST_OUTPUT_BASE="${ROOT_DIR}/data/outputs/device_dsp/depth_anything_v2_vits_${RES}_${VARIANT}"
 
 echo "========================================================"
 echo " STEP 1: Pushing artifacts to device"
 echo "========================================================"
+if [ ! -f "${LOCAL_DLC}" ]; then
+    echo "[ERROR] DLC file not found: ${LOCAL_DLC}" >&2
+    exit 1
+fi
+
+if [ -z "${LOCAL_RAW}" ] || [ ! -f "${LOCAL_RAW}" ]; then
+    echo "[ERROR] Raw input not found for resolution ${RES}." >&2
+    echo "        Run scripts/prepare_input.sh first, or pass --input-raw PATH." >&2
+    exit 1
+fi
 echo "DLC: ${DLC_NAME}"
-echo "Input: $(basename ${LOCAL_RAW})"
+echo "Input: $(basename "${LOCAL_RAW}")"
 
 # Push DLC
 adb push "${LOCAL_DLC}" "${TARGET}/"

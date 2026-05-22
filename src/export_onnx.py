@@ -33,13 +33,76 @@ def parse_args() -> argparse.Namespace:
         default=DEFAULT_CONFIG_PATH,
         help="Path to the YAML config for the export job.",
     )
+    parser.add_argument(
+        "--res",
+        type=int,
+        help="Override square input resolution. Sets input.shape to [1, 3, RES, RES].",
+    )
+    parser.add_argument(
+        "--input-shape",
+        type=parse_shape,
+        help="Override full input shape, e.g. 1,3,140,140.",
+    )
+    parser.add_argument(
+        "--checkpoint-path",
+        type=str,
+        help="Override model.params.checkpoint_path from the YAML config.",
+    )
+    parser.add_argument(
+        "--output-path",
+        type=str,
+        help="Override export.output_path from the YAML config.",
+    )
     return parser.parse_args()
+
+
+def parse_shape(value: str) -> list[int]:
+    try:
+        shape = [int(part.strip()) for part in value.split(",")]
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            "--input-shape must be comma-separated integers, e.g. 1,3,140,140"
+        ) from exc
+
+    if len(shape) != 4 or any(dim <= 0 for dim in shape):
+        raise argparse.ArgumentTypeError(
+            "--input-shape must contain four positive integers, e.g. 1,3,140,140"
+        )
+    return shape
 
 
 def load_config(config_path: Path) -> dict[str, Any]:
     with config_path.open("r", encoding="utf-8") as handle:
         config = yaml.safe_load(handle) or {}
     return config
+
+
+def apply_cli_overrides(config: dict[str, Any], args: argparse.Namespace) -> None:
+    if args.res is not None:
+        if args.res <= 0:
+            raise ValueError("--res must be a positive integer")
+        if args.res % 14 != 0:
+            raise ValueError(
+                f"--res must be a multiple of 14 for Depth Anything V2 ViT patches. "
+                f"Got {args.res}. Use a nearby value such as {args.res // 14 * 14} "
+                f"or {(args.res // 14 + 1) * 14}."
+            )
+        config["input"]["shape"] = [1, 3, args.res, args.res]
+
+    if args.input_shape is not None:
+        height, width = args.input_shape[-2:]
+        if height % 14 != 0 or width % 14 != 0:
+            raise ValueError(
+                "--input-shape height and width must be multiples of 14 for "
+                f"Depth Anything V2 ViT patches. Got {height}x{width}."
+            )
+        config["input"]["shape"] = args.input_shape
+
+    if args.checkpoint_path is not None:
+        config["model"].setdefault("params", {})["checkpoint_path"] = args.checkpoint_path
+
+    if args.output_path is not None:
+        config["export"]["output_path"] = args.output_path
 
 
 def resolve_project_path(path_str: str) -> Path:
@@ -144,6 +207,7 @@ def main() -> None:
     args = parse_args()
     config_path = args.config.resolve()
     config = load_config(config_path)
+    apply_cli_overrides(config, args)
 
     model = build_model(config)
     dummy_input = create_dummy_input(config)
