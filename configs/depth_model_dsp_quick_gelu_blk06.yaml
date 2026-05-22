@@ -1,0 +1,27 @@
+model:
+  name: depth_anything_v2_vits
+  params:
+    encoder: vits
+    checkpoint_path: models/pytorch/depth_anything_v2_vits.pth
+    dinov2_act_layer: quick_gelu
+    intermediate_layer_idx: [1, 2, 4, 5]
+
+input:
+  shape: [1, 3, 140, 140]
+  seed: 0
+
+export:
+  input_names: ["input"]
+  output_names: ["output"]
+  opset_version: 13
+  dynamo: false
+  output_path: models/onnx/depth_anything_v2_vits_140_dsp_gatherfix_quick_gelu_blk06.onnx
+
+validation:
+  rtol: 1e-3
+  atol: 1e-3
+
+raw_input_dir: data/inputs_raw_fmt
+output_dir: data/outputs
+backend: dsp
+quantize: true

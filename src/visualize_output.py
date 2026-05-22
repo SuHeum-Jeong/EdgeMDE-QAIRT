@@ -31,8 +31,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--raw", type=Path, required=True, help="Path to .raw file")
     parser.add_argument("--res", type=int, default=392, help="Resolution (width and height)")
+    parser.add_argument("--height", type=int, help="Output raw height. Overrides --res when set.")
+    parser.add_argument("--width", type=int, help="Output raw width. Overrides --res when set.")
     parser.add_argument("--output", type=Path, help="Output image path")
     args = parser.parse_args()
 
     out_path = args.output if args.output else args.raw.with_suffix(".png")
-    visualize_raw(args.raw, args.res, args.res, out_path)
+    height = args.height if args.height is not None else args.res
+    width = args.width if args.width is not None else args.res
+    visualize_raw(args.raw, width, height, out_path)

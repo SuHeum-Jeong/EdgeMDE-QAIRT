@@ -9,9 +9,12 @@
 #   https://github.com/rwightman/pytorch-image-models/tree/master/timm/models/vision_transformer.py
 
 import logging
+import math
 
+import torch
 from torch import Tensor
 from torch import nn
+import torch.nn.functional as F
 
 
 logger = logging.getLogger("dinov2")
@@ -35,16 +38,47 @@ class Attention(nn.Module):
         proj_bias: bool = True,
         attn_drop: float = 0.0,
         proj_drop: float = 0.0,
+        kv_pool_stride: int = 1,
     ) -> None:
         super().__init__()
         self.num_heads = num_heads
         head_dim = dim // num_heads
         self.scale = head_dim**-0.5
+        self.kv_pool_stride = kv_pool_stride
 
         self.qkv = nn.Linear(dim, dim * 3, bias=qkv_bias)
         self.attn_drop = nn.Dropout(attn_drop)
         self.proj = nn.Linear(dim, dim, bias=proj_bias)
         self.proj_drop = nn.Dropout(proj_drop)
+
+    def _pool_kv(self, k: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
+        if self.kv_pool_stride <= 1:
+            return k, v
+
+        B, H, N, D = k.shape
+        patch_tokens = N - 1
+        grid_size = int(math.sqrt(patch_tokens))
+        if grid_size * grid_size != patch_tokens:
+            raise ValueError(
+                f"KV pooling expects square patch tokens after cls token, got {patch_tokens}"
+            )
+
+        def pool_tokens(x: Tensor) -> Tensor:
+            cls_token = x[:, :, :1, :]
+            patch_tokens_2d = (
+                x[:, :, 1:, :]
+                .permute(0, 1, 3, 2)
+                .reshape(B * H, D, grid_size, grid_size)
+            )
+            pooled = F.avg_pool2d(
+                patch_tokens_2d,
+                kernel_size=self.kv_pool_stride,
+                stride=self.kv_pool_stride,
+            )
+            pooled = pooled.reshape(B, H, D, -1).permute(0, 1, 3, 2)
+            return torch.cat((cls_token, pooled), dim=2)
+
+        return pool_tokens(k), pool_tokens(v)
 
     def forward(self, x: Tensor) -> Tensor:
         B, N, C = x.shape
@@ -54,6 +88,7 @@ class Attention(nn.Module):
         k = k.reshape(B, N, self.num_heads, head_dim).permute(0, 2, 1, 3)
         v = v.reshape(B, N, self.num_heads, head_dim).permute(0, 2, 1, 3)
         q = q * self.scale
+        k, v = self._pool_kv(k, v)
         attn = q @ k.transpose(-2, -1)
 
         attn = attn.softmax(dim=-1)

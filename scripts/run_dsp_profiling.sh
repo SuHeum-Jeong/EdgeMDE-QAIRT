@@ -17,6 +17,14 @@ Options:
   --dlc PATH           Override quantized DLC path.
   --input PATH         Alias for --input-raw.
   --input-raw PATH     Override input raw path.
+  --qairt-sdk PATH     Override QAIRT SDK path.
+  --num-inferences N   Run N inferences. Default: 1.
+  --keep-num-outputs N Keep N output sets. Default: qnn-net-run default.
+  --perf-profile NAME  Set QNN perf profile, e.g. burst or high_performance.
+  --profiling-level L  QNN profiling level. Default: detailed.
+  --shared-buffer      Enable qnn-net-run shared I/O buffers.
+  --native-input       Read input files in native graph datatype.
+  --native-output      Write output files in native graph datatype.
   -h, --help           Show this help.
 
 Example:
@@ -31,6 +39,14 @@ RES="70"
 VARIANT="dsp_gatherfix_quick_gelu"
 INPUT_DLC=""
 INPUT_RAW=""
+QAIRT_SDK="/workspace/qairt/2.45.0.260326"
+NUM_INFERENCES=""
+KEEP_NUM_OUTPUTS=""
+PERF_PROFILE=""
+PROFILING_LEVEL="detailed"
+SHARED_BUFFER="false"
+NATIVE_INPUT="false"
+NATIVE_OUTPUT="false"
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -50,6 +66,38 @@ while [ "$#" -gt 0 ]; do
             INPUT_RAW="$2"
             shift 2
             ;;
+        --qairt-sdk)
+            QAIRT_SDK="$2"
+            shift 2
+            ;;
+        --num-inferences)
+            NUM_INFERENCES="$2"
+            shift 2
+            ;;
+        --keep-num-outputs)
+            KEEP_NUM_OUTPUTS="$2"
+            shift 2
+            ;;
+        --perf-profile)
+            PERF_PROFILE="$2"
+            shift 2
+            ;;
+        --profiling-level)
+            PROFILING_LEVEL="$2"
+            shift 2
+            ;;
+        --shared-buffer)
+            SHARED_BUFFER="true"
+            shift
+            ;;
+        --native-input)
+            NATIVE_INPUT="true"
+            shift
+            ;;
+        --native-output)
+            NATIVE_OUTPUT="true"
+            shift
+            ;;
         -h|--help)
             usage
             exit 0
@@ -64,8 +112,16 @@ done
 
 # 1. Path Setup
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-QAIRT_ROOT="/workspace/qairt/2.44.0.260225"
-export PATH="$QAIRT_ROOT/bin/x86_64-linux-clang:$PATH"
+if [ ! -d "${QAIRT_SDK}" ]; then
+    LOCAL_QAIRT_DIR="${ROOT_DIR}/qairt"
+    if [ -d "${LOCAL_QAIRT_DIR}" ]; then
+        DETECTED_SDK=$(ls -d "${LOCAL_QAIRT_DIR}"/* 2>/dev/null | head -n 1)
+        if [ -n "${DETECTED_SDK}" ]; then
+            QAIRT_SDK="${DETECTED_SDK}"
+        fi
+    fi
+fi
+export PATH="$QAIRT_SDK/bin/x86_64-linux-clang:$PATH"
 
 resolve_path() {
     case "$1" in
@@ -110,6 +166,7 @@ if [ -z "${LOCAL_RAW}" ] || [ ! -f "${LOCAL_RAW}" ]; then
 fi
 echo "DLC: ${DLC_NAME}"
 echo "Input: $(basename "${LOCAL_RAW}")"
+echo "QAIRT SDK: ${QAIRT_SDK}"
 
 # Push DLC
 adb push "${LOCAL_DLC}" "${TARGET}/"
@@ -127,18 +184,39 @@ echo "========================================================"
 echo " STEP 2: Running QNN NPU Profiling on Device"
 echo "========================================================"
 
+RUN_ARGS=""
+if [ -n "${NUM_INFERENCES}" ]; then
+    RUN_ARGS="${RUN_ARGS} --num_inferences ${NUM_INFERENCES}"
+fi
+if [ -n "${KEEP_NUM_OUTPUTS}" ]; then
+    RUN_ARGS="${RUN_ARGS} --keep_num_outputs ${KEEP_NUM_OUTPUTS}"
+fi
+if [ -n "${PERF_PROFILE}" ]; then
+    RUN_ARGS="${RUN_ARGS} --perf_profile ${PERF_PROFILE}"
+fi
+if [ "${SHARED_BUFFER}" = "true" ]; then
+    RUN_ARGS="${RUN_ARGS} --shared_buffer"
+fi
+if [ "${NATIVE_INPUT}" = "true" ]; then
+    RUN_ARGS="${RUN_ARGS} --use_native_input_files"
+fi
+if [ "${NATIVE_OUTPUT}" = "true" ]; then
+    RUN_ARGS="${RUN_ARGS} --use_native_output_files"
+fi
+
 adb shell "cd ${TARGET} && \
   rm -rf ${OUTPUT_DIR_NAME} && mkdir -p ${OUTPUT_DIR_NAME} && \
   export LD_LIBRARY_PATH=${TARGET} && \
   export ADSP_LIBRARY_PATH='${TARGET}/dsp;/vendor/dsp/cdsp;/vendor/lib/rfsa/adsp;/system/lib/rfsa/adsp;/dsp' && \
   ./qnn-net-run \
     --backend libQnnDsp.so \
-    --profiling_level detailed \
+    --profiling_level ${PROFILING_LEVEL} \
     --model libQnnModelDlc.so \
     --dlc_path ${DLC_NAME} \
     --input_list input_list_target_dsp.txt \
     --output_dir ${OUTPUT_DIR_NAME} \
-    --log_level verbose"
+    --log_level verbose \
+    ${RUN_ARGS}"
 
 echo ""
 echo "========================================================"
@@ -158,7 +236,7 @@ CSV_FILE="${HOST_OUTPUT_BASE}/${OUTPUT_DIR_NAME}/profiling_result.csv"
 
 if [ -f "$CSV_FILE" ]; then
     # 1. QNN Execute Time (us -> ms)
-    EXEC_TIME_US=$(grep "QNN (execute) time" "$CSV_FILE" | cut -d',' -f3 | head -n 1)
+    EXEC_TIME_US=$(grep "QNN (execute) time" "$CSV_FILE" | awk -F',' '{sum+=$3; count++} END {if (count > 0) print sum/count; else print 0}')
     EXEC_TIME_MS=$(awk "BEGIN {printf \"%.2f\", $EXEC_TIME_US / 1000}")
 
     # 2. IPS (Inferences Per Second)

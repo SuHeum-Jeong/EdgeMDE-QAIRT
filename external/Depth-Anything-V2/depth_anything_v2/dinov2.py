@@ -70,6 +70,8 @@ class DinoVisionTransformer(nn.Module):
         num_register_tokens=0,
         interpolate_antialias=False,
         interpolate_offset=0.1,
+        attn_kv_pool_stride=1,
+        attn_kv_pool_start_block=0,
     ):
         """
         Args:
@@ -151,6 +153,7 @@ class DinoVisionTransformer(nn.Module):
                 norm_layer=norm_layer,
                 act_layer=act_layer,
                 ffn_layer=ffn_layer,
+                kv_pool_stride=attn_kv_pool_stride if i >= attn_kv_pool_start_block else 1,
                 init_values=init_values,
             )
             for i in range(depth)
@@ -277,11 +280,15 @@ class DinoVisionTransformer(nn.Module):
         x = self.prepare_tokens_with_masks(x)
         # If n is an int, take the n last blocks. If it's a list, take them
         output, total_block_len = [], len(self.blocks)
-        blocks_to_take = range(total_block_len - n, total_block_len) if isinstance(n, int) else n
+        blocks_to_take = list(range(total_block_len - n, total_block_len) if isinstance(n, int) else n)
+        blocks_to_take_counts = {idx: blocks_to_take.count(idx) for idx in set(blocks_to_take)}
+        last_block_to_take = max(blocks_to_take)
         for i, blk in enumerate(self.blocks):
             x = blk(x)
-            if i in blocks_to_take:
-                output.append(x)
+            for duplicate_idx in range(blocks_to_take_counts.get(i, 0)):
+                output.append(x if duplicate_idx == 0 else x.clone())
+            if i >= last_block_to_take:
+                break
         assert len(output) == len(blocks_to_take), f"only {len(output)} / {len(blocks_to_take)} blocks found"
         return output
 
@@ -289,13 +296,19 @@ class DinoVisionTransformer(nn.Module):
         x = self.prepare_tokens_with_masks(x)
         output, i, total_block_len = [], 0, len(self.blocks[-1])
         # If n is an int, take the n last blocks. If it's a list, take them
-        blocks_to_take = range(total_block_len - n, total_block_len) if isinstance(n, int) else n
+        blocks_to_take = list(range(total_block_len - n, total_block_len) if isinstance(n, int) else n)
+        blocks_to_take_counts = {idx: blocks_to_take.count(idx) for idx in set(blocks_to_take)}
+        last_block_to_take = max(blocks_to_take)
         for block_chunk in self.blocks:
             for blk in block_chunk[i:]:  # Passing the nn.Identity()
                 x = blk(x)
-                if i in blocks_to_take:
-                    output.append(x)
+                for duplicate_idx in range(blocks_to_take_counts.get(i, 0)):
+                    output.append(x if duplicate_idx == 0 else x.clone())
+                if i >= last_block_to_take:
+                    break
                 i += 1
+            if i >= last_block_to_take:
+                break
         assert len(output) == len(blocks_to_take), f"only {len(output)} / {len(blocks_to_take)} blocks found"
         return output
 
@@ -400,7 +413,12 @@ def vit_giant2(patch_size=16, num_register_tokens=0, **kwargs):
     return model
 
 
-def DINOv2(model_name, act_layer=nn.GELU):
+def DINOv2(
+    model_name,
+    act_layer=nn.GELU,
+    attn_kv_pool_stride=1,
+    attn_kv_pool_start_block=0,
+):
     model_zoo = {
         "vits": vit_small, 
         "vitb": vit_base, 
@@ -426,6 +444,8 @@ def DINOv2(model_name, act_layer=nn.GELU):
         patch_size=14,
         init_values=1.0,
         act_layer=act_layer,
+        attn_kv_pool_stride=attn_kv_pool_stride,
+        attn_kv_pool_start_block=attn_kv_pool_start_block,
         ffn_layer="mlp" if model_name != "vitg" else "swiglufused",
         block_chunks=0,
         num_register_tokens=0,

@@ -159,6 +159,9 @@ class DepthAnythingV2(nn.Module):
         use_bn=False, 
         use_clstoken=False,
         dinov2_act_layer=nn.GELU,
+        intermediate_layer_idx=None,
+        attn_kv_pool_stride=1,
+        attn_kv_pool_start_block=0,
     ):
         super(DepthAnythingV2, self).__init__()
         
@@ -168,9 +171,21 @@ class DepthAnythingV2(nn.Module):
             'vitl': [4, 11, 17, 23], 
             'vitg': [9, 19, 29, 39]
         }
+        if intermediate_layer_idx is not None:
+            if len(intermediate_layer_idx) != 4:
+                raise ValueError(
+                    "intermediate_layer_idx must contain exactly 4 block indices "
+                    "for the DPT head."
+                )
+            self.intermediate_layer_idx[encoder] = list(intermediate_layer_idx)
         
         self.encoder = encoder
-        self.pretrained = DINOv2(model_name=encoder, act_layer=dinov2_act_layer)
+        self.pretrained = DINOv2(
+            model_name=encoder,
+            act_layer=dinov2_act_layer,
+            attn_kv_pool_stride=attn_kv_pool_stride,
+            attn_kv_pool_start_block=attn_kv_pool_start_block,
+        )
         
         self.depth_head = DPTHead(self.pretrained.embed_dim, features, use_bn, out_channels=out_channels, use_clstoken=use_clstoken)
     

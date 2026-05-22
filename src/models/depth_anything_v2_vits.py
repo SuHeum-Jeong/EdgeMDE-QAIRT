@@ -10,7 +10,15 @@ from depth_anything_v2.dpt import DepthAnythingV2
 
 
 class DepthAnythingV2Wrapper(nn.Module):
-    def __init__(self, encoder="vits", checkpoint_path=None, dinov2_act_layer="gelu"):
+    def __init__(
+        self,
+        encoder="vits",
+        checkpoint_path=None,
+        dinov2_act_layer="gelu",
+        intermediate_layer_idx=None,
+        attn_kv_pool_stride=1,
+        attn_kv_pool_start_block=0,
+    ):
         super().__init__()
 
         model_configs = {
@@ -22,6 +30,9 @@ class DepthAnythingV2Wrapper(nn.Module):
         self.model = DepthAnythingV2(
             **model_configs[encoder],
             dinov2_act_layer=dinov2_act_layer,
+            intermediate_layer_idx=intermediate_layer_idx,
+            attn_kv_pool_stride=attn_kv_pool_stride,
+            attn_kv_pool_start_block=attn_kv_pool_start_block,
         )
 
         if checkpoint_path is not None:

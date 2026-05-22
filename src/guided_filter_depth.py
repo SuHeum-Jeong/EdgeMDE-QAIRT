@@ -99,6 +99,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--depth-raw", type=Path, required=True, help="Low-resolution depth .raw path")
     parser.add_argument("--guide-image", type=Path, required=True, help="High-resolution RGB guidance image")
     parser.add_argument("--low-res", type=int, default=70, help="Low-resolution depth width/height")
+    parser.add_argument("--low-height", type=int, help="Low-resolution depth height. Overrides --low-res.")
+    parser.add_argument("--low-width", type=int, help="Low-resolution depth width. Overrides --low-res.")
     parser.add_argument("--out-res", type=int, default=518, help="Output width/height")
     parser.add_argument("--radius", type=int, default=8, help="Guided filter radius on the output grid")
     parser.add_argument("--eps", type=float, default=1e-3, help="Guided filter regularization")
@@ -134,7 +136,9 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
 
-    low_depth = load_depth_raw(args.depth_raw, args.low_res, args.low_res)
+    low_height = args.low_height if args.low_height is not None else args.low_res
+    low_width = args.low_width if args.low_width is not None else args.low_res
+    low_depth = load_depth_raw(args.depth_raw, low_height, low_width)
     depth_up = cv2.resize(
         low_depth,
         (args.out_res, args.out_res),
@@ -167,7 +171,7 @@ def main() -> None:
         color_depth = cv2.applyColorMap(depth_uint8, COLORMAPS[args.colormap])
         cv2.imwrite(str(args.output_png), color_depth)
 
-    print(f"Low depth    : {args.depth_raw} ({args.low_res}x{args.low_res})")
+    print(f"Low depth    : {args.depth_raw} ({low_height}x{low_width})")
     print(f"Guide image  : {args.guide_image} -> {args.out_res}x{args.out_res}")
     print(f"Guide mode   : {args.guide_mode}")
     print(f"Radius / eps : {args.radius} / {args.eps}")
