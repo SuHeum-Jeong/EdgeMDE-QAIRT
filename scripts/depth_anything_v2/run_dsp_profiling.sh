@@ -226,6 +226,9 @@ echo "========================================================"
 mkdir -p "${HOST_OUTPUT_BASE}"
 adb pull "${TARGET}/${OUTPUT_DIR_NAME}" "${HOST_OUTPUT_BASE}/"
 
+echo "[INFO] Cleaning up pushed files on device..."
+adb shell "rm -rf '${TARGET}/${DLC_NAME}' '${TARGET}/$(basename "${LOCAL_RAW}")' '${TARGET}/input_list_target_dsp.txt' '${TARGET}/${OUTPUT_DIR_NAME}'"
+
 # Convert profiling data to CSV
 qnn-profile-viewer \
     --input_log "${HOST_OUTPUT_BASE}/${OUTPUT_DIR_NAME}/qnn-profiling-data"*".log" \
