@@ -101,11 +101,10 @@ class SpatialAttention_HAM(nn.Module):
         #self.subim_mask = torch.ones(batch_size, in_channel, input_hight * input_width).cuda()
 
     def get_im_subim_channel(self, C_im, M):
-        _, topk = torch.topk(M, dim=1, k = C_im)
-        important_channel = torch.zeros_like(M)
-        subimportant_channel = torch.ones_like(M)
-        important_channel = important_channel.scatter(1, topk, 1)
-        subimportant_channel = subimportant_channel.scatter(1, topk, 0)
+        topk_vals, _ = torch.topk(M, dim=1, k=C_im)
+        threshold, _ = torch.min(topk_vals, dim=1, keepdim=True)
+        important_channel = (M >= threshold).float()
+        subimportant_channel = 1.0 - important_channel
         return important_channel, subimportant_channel
 
     def get_feature(self,im_channel, subim_channel, channel_refined_feature):

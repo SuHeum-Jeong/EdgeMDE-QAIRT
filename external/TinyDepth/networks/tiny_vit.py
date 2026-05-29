@@ -16,9 +16,7 @@ from timm.models.layers import DropPath as TimmDropPath,\
     to_2tuple, trunc_normal_
 from timm.models.registry import register_model
 from typing import Tuple
-
-from mmcv_custom import load_checkpoint
-
+# from mmcv_custom import load_checkpoint
 
 
 class Conv2d_BN(torch.nn.Sequential):
@@ -571,10 +569,8 @@ class TinyViT(nn.Module):
 
         print("!!!", pretrained)
         if isinstance(pretrained, str):
-            #self.apply(_init_weights)
-            #logger = get_root_logger()
-            load_checkpoint(self, pretrained, strict=False, logger=None)
-
+            # load_checkpoint(self, pretrained, strict=False, logger=None)
+            pass
         else:
             raise TypeError('pretrained must be a str or None')
 
