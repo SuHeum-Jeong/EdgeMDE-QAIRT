@@ -49,6 +49,7 @@ def antialias_for_downsample(image, output_res: int):
 
 def main():
     parser = argparse.ArgumentParser(description="Prepare real image input for Depth Anything V2")
+    parser.add_argument("--config", "-c", type=str, default=None, help="Path to config yaml file")
     parser.add_argument("--res", "-r", type=int, default=518, help="Target resolution (e.g., 518, 392, 336)")
     parser.add_argument("--input", "-i", type=str, default="data/raw/sample.jpg", help="Path to input image")
     parser.add_argument(
@@ -65,6 +66,51 @@ def main():
     args = parser.parse_args()
 
     input_path = PROJECT_ROOT / args.input
+    
+    if not input_path.exists():
+        print(f"Error: {input_path}를 찾을 수 없습니다.")
+        return
+
+    model_name = "depth_anything_v2"
+    input_shape = None
+    if args.config:
+        import yaml
+        config_path = PROJECT_ROOT / args.config if not Path(args.config).is_absolute() else Path(args.config)
+        with open(config_path, 'r') as f:
+            config = yaml.safe_load(f)
+        model_name = config.get("model", {}).get("name", "depth_anything_v2")
+        input_shape = config.get("input", {}).get("shape", None)
+
+    if model_name == "tinydepth":
+        import PIL.Image as pil
+        from torchvision import transforms
+        
+        target_h, target_w = (192, 640)
+        if input_shape:
+            target_h, target_w = input_shape[2], input_shape[3]
+            
+        print(f"[INFO] Processing {input_path} to {target_w}x{target_h} (TinyDepth)...")
+        
+        input_image = pil.open(input_path).convert('RGB')
+        input_image = input_image.resize((target_w, target_h), pil.LANCZOS)
+        image_tensor = transforms.ToTensor()(input_image)
+        image = image_tensor.numpy() # [3, H, W] float32
+        
+        output_dir = PROJECT_ROOT / "data/inputs_raw_fmt/tinydepth"
+        output_filename = f"{input_path.stem}_{target_h}x{target_w}.raw"
+        output_path = output_dir / output_filename
+        output_dir.mkdir(parents=True, exist_ok=True)
+        
+        image.tofile(output_path)
+        print(f"변환 성공: {output_path} (Size: {image.nbytes} bytes)")
+        
+        list_path = output_dir / "input_list_host.txt"
+        with open(list_path, "w") as f:
+            f.write(f"/workspace/data/inputs_raw_fmt/tinydepth/{output_filename}\n")
+        print(f"리스트 갱신 완료: {list_path}")
+        return
+
+    # === Depth Anything V2 Processing ===
     output_res = args.res
     if output_res % 14 != 0:
         raise ValueError(
@@ -80,10 +126,6 @@ def main():
     output_dir.mkdir(parents=True, exist_ok=True)
 
     # 1. 이미지 로드
-    if not input_path.exists():
-        print(f"Error: {input_path}를 찾을 수 없습니다.")
-        return
-        
     raw_image = cv2.imread(str(input_path))
     if raw_image is None:
         print(f"Error: {input_path} 로드 실패.")

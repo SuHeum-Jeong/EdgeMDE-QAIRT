@@ -13,6 +13,7 @@ import yaml
 
 from src.models import SimpleCNN
 from src.models.depth_anything_v2_vits import DepthAnythingV2Wrapper
+from src.models.tinydepth import TinyDepthWrapper
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CONFIG_PATH = PROJECT_ROOT / "configs" / "depth_model.yaml"
@@ -20,6 +21,7 @@ DEFAULT_CONFIG_PATH = PROJECT_ROOT / "configs" / "depth_model.yaml"
 MODEL_REGISTRY = {
     "simple_cnn": SimpleCNN,
     "depth_anything_v2_vits": DepthAnythingV2Wrapper,
+    "tinydepth": TinyDepthWrapper,
 }
 
 
